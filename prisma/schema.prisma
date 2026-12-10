@@ -1,0 +1,235 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  COACH
+  MEMBER
+}
+
+enum RecurrenceRule {
+  NONE
+  WEEKLY
+  BIWEEKLY
+}
+
+enum SessionStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
+enum EventType {
+  MATCH
+  TOURNAMENT
+  CLUB_EVENT
+}
+
+enum RSVPStatus {
+  GOING
+  MAYBE
+  NOT_GOING
+}
+
+enum AnnouncementPriority {
+  NORMAL
+  IMPORTANT
+  URGENT
+}
+
+enum NotificationType {
+  SESSION_REMINDER
+  EVENT_REMINDER
+  ANNOUNCEMENT
+  SCHEDULE_UPDATE
+}
+
+model User {
+  id               String   @id @default(cuid())
+  name             String   @db.VarChar(120)
+  email            String   @unique @db.VarChar(191)
+  passwordHash     String   @map("password_hash") @db.VarChar(255)
+  role             Role     @default(MEMBER)
+  sport            String?  @db.VarChar(80)
+  phone            String?  @db.VarChar(40)
+  avatarUrl        String?  @map("avatar_url") @db.VarChar(500)
+  bio              String?  @db.Text
+  emergencyContact String?  @map("emergency_contact") @db.VarChar(191)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  coachedTeams    Team[]            @relation("TeamCoach")
+  teamMemberships TeamMember[]
+  coachedSessions TrainingSession[] @relation("SessionCoach")
+  organizedEvents Event[]           @relation("EventOrganizer")
+  rsvps           RSVP[]
+  announcements   Announcement[]
+  messages        Message[]
+  notifications   Notification[]
+
+  @@index([role])
+  @@index([sport])
+  @@map("users")
+}
+
+model Team {
+  id          String   @id @default(cuid())
+  name        String   @unique @db.VarChar(120)
+  sport       String   @db.VarChar(80)
+  ageGroup    String   @map("age_group") @db.VarChar(60)
+  description String?  @db.Text
+  coachId     String   @map("coach_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  coach         User              @relation("TeamCoach", fields: [coachId], references: [id], onDelete: Restrict)
+  members       TeamMember[]
+  sessions      TrainingSession[]
+  events        Event[]
+  announcements Announcement[]
+  messages      Message[]
+
+  @@index([sport])
+  @@index([coachId])
+  @@map("teams")
+}
+
+model TeamMember {
+  id           String   @id @default(cuid())
+  teamId       String   @map("team_id")
+  userId       String   @map("user_id")
+  position     String?  @db.VarChar(80)
+  jerseyNumber Int?     @map("jersey_number")
+  joinedAt     DateTime @default(now()) @map("joined_at")
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([userId])
+  @@map("team_members")
+}
+
+model TrainingSession {
+  id                String         @id @default(cuid())
+  title             String         @db.VarChar(160)
+  teamId            String         @map("team_id")
+  coachId           String         @map("coach_id")
+  groundName        String         @map("ground_name") @db.VarChar(120)
+  startTime         DateTime       @map("start_time")
+  endTime           DateTime       @map("end_time")
+  isRecurring       Boolean        @default(false) @map("is_recurring")
+  recurrenceRule    RecurrenceRule @default(NONE) @map("recurrence_rule")
+  recurrenceEndDate DateTime?      @map("recurrence_end_date")
+  recurrenceGroupId String?        @map("recurrence_group_id") @db.VarChar(64)
+  status            SessionStatus  @default(SCHEDULED)
+  notes             String?        @db.Text
+  reminderSentAt    DateTime?      @map("reminder_sent_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  team  Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  coach User @relation("SessionCoach", fields: [coachId], references: [id], onDelete: Restrict)
+
+  @@index([teamId, startTime])
+  @@index([coachId, startTime, endTime])
+  @@index([groundName, startTime, endTime])
+  @@index([startTime, endTime])
+  @@map("training_sessions")
+}
+
+model Event {
+  id             String    @id @default(cuid())
+  title          String    @db.VarChar(160)
+  type           EventType
+  teamId         String?   @map("team_id")
+  organizerId    String    @map("organizer_id")
+  location       String    @db.VarChar(160)
+  opponent       String?   @db.VarChar(120)
+  startTime      DateTime  @map("start_time")
+  endTime        DateTime  @map("end_time")
+  description    String?   @db.Text
+  reminderSentAt DateTime? @map("reminder_sent_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  team      Team?  @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  organizer User   @relation("EventOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
+  rsvps     RSVP[]
+
+  @@index([startTime, endTime])
+  @@index([teamId])
+  @@index([type])
+  @@map("events")
+}
+
+model RSVP {
+  id        String     @id @default(cuid())
+  eventId   String     @map("event_id")
+  userId    String     @map("user_id")
+  status    RSVPStatus
+  note      String?    @db.VarChar(255)
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([userId])
+  @@map("rsvps")
+}
+
+model Announcement {
+  id        String               @id @default(cuid())
+  title     String               @db.VarChar(160)
+  content   String               @db.Text
+  priority  AnnouncementPriority @default(NORMAL)
+  pinned    Boolean              @default(false)
+  authorId  String               @map("author_id")
+  teamId    String?              @map("team_id")
+  createdAt DateTime             @default(now()) @map("created_at")
+  updatedAt DateTime             @updatedAt @map("updated_at")
+
+  author User  @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  team   Team? @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([teamId])
+  @@map("announcements")
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  teamId    String   @map("team_id")
+  senderId  String   @map("sender_id")
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  team   Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  sender User @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, createdAt])
+  @@map("messages")
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  userId      String           @map("user_id")
+  title       String           @db.VarChar(160)
+  body        String           @db.Text
+  type        NotificationType
+  referenceId String?          @map("reference_id") @db.VarChar(64)
+  read        Boolean          @default(false)
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read, createdAt])
+  @@map("notifications")
+}
