@@ -97,4 +97,4 @@ vercel env add CRON_SECRET production
 npx prisma migrate deploy
 vercel --prod
 ```
-3. `vercel.json` automatically registers the hourly Cron job on `/api/cron/reminders` (`0 * * * *`).
+3. `vercel.json` automatically registers the daily Cron job on `/api/cron/reminders` (`0 8 * * *`, compatible with Vercel Hobby).
